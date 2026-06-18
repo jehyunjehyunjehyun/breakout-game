@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>벽돌깨기</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #121417;
+      --panel: #1c2229;
+      --line: #313a44;
+      --text: #f4f7fb;
+      --muted: #a9b4c0;
+      --accent: #ffcc4d;
+      --accent-2: #48d7a4;
+      --danger: #ff6b7a;
+      --brick-a: #ff7a59;
+      --brick-b: #49b6ff;
+      --brick-c: #81dd62;
+      --brick-d: #c68cff;
+      --shadow: rgba(0, 0, 0, .35);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+    }
+
+    body {
+      min-height: 100%;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background:
+        radial-gradient(circle at 20% 10%, rgba(255, 204, 77, .14), transparent 32%),
+        radial-gradient(circle at 85% 85%, rgba(72, 215, 164, .12), transparent 34%),
+        var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+    }
+
+    .shell {
+      width: min(980px, 100%);
+      display: grid;
+      gap: 14px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: end;
+      gap: 16px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(28px, 5vw, 54px);
+      line-height: 1;
+      letter-spacing: 0;
+    }
+
+    .status {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      color: var(--muted);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .chip {
+      min-width: 86px;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(28, 34, 41, .72);
+      text-align: center;
+      box-shadow: 0 12px 26px var(--shadow);
+    }
+
+    .chip strong {
+      color: var(--text);
+    }
+
+    .stage {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: linear-gradient(180deg, #222932 0%, #15191e 100%);
+      box-shadow: 0 22px 60px var(--shadow);
+      aspect-ratio: 16 / 10;
+      min-height: 320px;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: none;
+      touch-action: none;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 22px;
+      background: rgba(18, 20, 23, .58);
+      backdrop-filter: blur(5px);
+      text-align: center;
+    }
+
+    .overlay[hidden] {
+      display: none;
+    }
+
+    .message {
+      max-width: 520px;
+    }
+
+    .message h2 {
+      margin: 0 0 10px;
+      font-size: clamp(24px, 4vw, 42px);
+      letter-spacing: 0;
+    }
+
+    .message p {
+      margin: 0 0 18px;
+      color: var(--muted);
+      line-height: 1.55;
+      word-break: keep-all;
+    }
+
+    button {
+      min-width: 140px;
+      min-height: 44px;
+      border: 0;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #1b1603;
+      font: inherit;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 12px 24px rgba(255, 204, 77, .22);
+    }
+
+    button:hover {
+      filter: brightness(1.05);
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    .controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .keys {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    kbd {
+      min-width: 32px;
+      padding: 5px 8px;
+      border: 1px solid var(--line);
+      border-bottom-width: 3px;
+      border-radius: 7px;
+      background: var(--panel);
+      color: var(--text);
+      font: inherit;
+      font-weight: 800;
+      text-align: center;
+    }
+
+    @media (max-width: 720px) {
+      body {
+        padding: 12px;
+      }
+
+      header,
+      .controls {
+        align-items: stretch;
+        flex-direction: column;
+      }
+
+      .status,
+      .keys {
+        justify-content: flex-start;
+      }
+
+      .stage {
+        min-height: 430px;
+        aspect-ratio: 9 / 13;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <h1>벽돌깨기</h1>
+      <div class="status" aria-live="polite">
+        <div class="chip">점수 <strong id="score">0</strong></div>
+        <div class="chip">목숨 <strong id="lives">3</strong></div>
+        <div class="chip">단계 <strong id="level">1</strong></div>
+      </div>
+    </header>
+
+    <section class="stage" aria-label="벽돌깨기 게임 영역">
+      <canvas id="game" width="960" height="600"></canvas>
+      <div class="overlay" id="overlay">
+        <div class="message">
+          <h2 id="messageTitle">준비 완료</h2>
+          <p id="messageText">마우스, 터치, 방향키로 패들을 움직이세요. 공을 놓치지 말고 모든 벽돌을 깨면 다음 단계로 넘어갑니다.</p>
+          <button id="startButton" type="button">시작</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="controls">
+      <span>마우스/터치로 이동 · 스페이스로 시작/일시정지</span>
+      <div class="keys" aria-hidden="true">
+        <kbd>←</kbd>
+        <kbd>→</kbd>
+        <kbd>Space</kbd>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const canvas = document.querySelector("#game");
+    const ctx = canvas.getContext("2d");
+    const overlay = document.querySelector("#overlay");
+    const title = document.querySelector("#messageTitle");
+    const text = document.querySelector("#messageText");
+    const startButton = document.querySelector("#startButton");
+    const scoreEl = document.querySelector("#score");
+    const livesEl = document.querySelector("#lives");
+    const levelEl = document.querySelector("#level");
+
+    const state = {
+      running: false,
+      paused: false,
+      score: 0,
+      lives: 3,
+      level: 1,
+      keys: { left: false, right: false },
+      paddle: { x: 0, y: 0, width: 132, height: 16, speed: 620 },
+      ball: { x: 0, y: 0, radius: 9, dx: 260, dy: -310, speed: 1 },
+      bricks: [],
+      lastTime: 0
+    };
+
+    const palette = ["#ff7a59", "#49b6ff", "#81dd62", "#c68cff", "#ffcc4d"];
+
+    function fitCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.max(1, window.devicePixelRatio || 1);
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      state.width = rect.width;
+      state.height = rect.height;
+      resetPositions(false);
+      buildBricks();
+      draw();
+    }
+
+    function resetPositions(resetBallVelocity = true) {
+      const paddle = state.paddle;
+      paddle.width = Math.max(86, Math.min(146, state.width * .18));
+      paddle.height = Math.max(12, Math.min(18, state.height * .026));
+      paddle.x = (state.width - paddle.width) / 2;
+      paddle.y = state.height - Math.max(42, state.height * .08);
+
+      const ball = state.ball;
+      ball.radius = Math.max(7, Math.min(11, state.width * .011));
+      ball.x = state.width / 2;
+      ball.y = paddle.y - ball.radius - 4;
+      if (resetBallVelocity) {
+        const direction = Math.random() > .5 ? 1 : -1;
+        const speed = 1 + (state.level - 1) * .1;
+        ball.dx = direction * (230 + state.level * 20) * speed;
+        ball.dy = -(300 + state.level * 18) * speed;
+      }
+    }
+
+    function buildBricks() {
+      const columns = state.width < 560 ? 6 : 9;
+      const rows = Math.min(7, 4 + state.level);
+      const gap = 8;
+      const side = Math.max(14, state.width * .045);
+      const top = Math.max(58, state.height * .1);
+      const brickWidth = (state.width - side * 2 - gap * (columns - 1)) / columns;
+      const brickHeight = Math.max(18, Math.min(30, state.height * .045));
+      state.bricks = [];
+
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < columns; col++) {
+          state.bricks.push({
+            x: side + col * (brickWidth + gap),
+            y: top + row * (brickHeight + gap),
+            width: brickWidth,
+            height: brickHeight,
+            color: palette[(row + col + state.level) % palette.length],
+            alive: true
+          });
+        }
+      }
+    }
+
+    function updateHud() {
+      scoreEl.textContent = state.score;
+      livesEl.textContent = state.lives;
+      levelEl.textContent = state.level;
+    }
+
+    function showOverlay(nextTitle, nextText, buttonText = "다시 시작") {
+      title.textContent = nextTitle;
+      text.textContent = nextText;
+      startButton.textContent = buttonText;
+      overlay.hidden = false;
+    }
+
+    function hideOverlay() {
+      overlay.hidden = true;
+    }
+
+    function startGame() {
+      state.running = true;
+      state.paused = false;
+      state.score = 0;
+      state.lives = 3;
+      state.level = 1;
+      resetPositions(true);
+      buildBricks();
+      updateHud();
+      hideOverlay();
+      state.lastTime = performance.now();
+      requestAnimationFrame(loop);
+    }
+
+    function resumeGame() {
+      state.running = true;
+      state.paused = false;
+      hideOverlay();
+      state.lastTime = performance.now();
+      requestAnimationFrame(loop);
+    }
+
+    function togglePause() {
+      if (!state.running && !state.paused) {
+        startGame();
+        return;
+      }
+      if (state.paused) {
+        resumeGame();
+        return;
+      }
+      state.paused = true;
+      state.running = false;
+      showOverlay("일시정지", "스페이스를 누르거나 버튼을 눌러 계속하세요.", "계속");
+    }
+
+    function nextLevel() {
+      state.level += 1;
+      state.running = false;
+      resetPositions(true);
+      buildBricks();
+      updateHud();
+      showOverlay("단계 클리어", `${state.level}단계로 진입합니다. 속도가 조금 더 빨라졌어요.`, "계속");
+    }
+
+    function loseLife() {
+      state.lives -= 1;
+      updateHud();
+      if (state.lives <= 0) {
+        state.running = false;
+        showOverlay("게임 오버", `최종 점수는 ${state.score}점입니다. 한 번 더 도전해볼까요?`, "다시 시작");
+        return;
+      }
+      state.running = false;
+      resetPositions(true);
+      showOverlay("공을 놓쳤어요", `남은 목숨은 ${state.lives}개입니다.`, "계속");
+    }
+
+    function update(delta) {
+      const paddle = state.paddle;
+      const ball = state.ball;
+
+      if (state.keys.left) paddle.x -= paddle.speed * delta;
+      if (state.keys.right) paddle.x += paddle.speed * delta;
+      paddle.x = Math.max(0, Math.min(state.width - paddle.width, paddle.x));
+
+      ball.x += ball.dx * delta;
+      ball.y += ball.dy * delta;
+
+      if (ball.x - ball.radius < 0) {
+        ball.x = ball.radius;
+        ball.dx = Math.abs(ball.dx);
+      } else if (ball.x + ball.radius > state.width) {
+        ball.x = state.width - ball.radius;
+        ball.dx = -Math.abs(ball.dx);
+      }
+
+      if (ball.y - ball.radius < 0) {
+        ball.y = ball.radius;
+        ball.dy = Math.abs(ball.dy);
+      }
+
+      const withinPaddleX = ball.x > paddle.x && ball.x < paddle.x + paddle.width;
+      const touchingPaddle = ball.y + ball.radius >= paddle.y && ball.y - ball.radius <= paddle.y + paddle.height;
+      if (ball.dy > 0 && withinPaddleX && touchingPaddle) {
+        const hit = (ball.x - (paddle.x + paddle.width / 2)) / (paddle.width / 2);
+        ball.y = paddle.y - ball.radius;
+        ball.dx = hit * (360 + state.level * 28);
+        ball.dy = -Math.abs(ball.dy) * 1.018;
+      }
+
+      for (const brick of state.bricks) {
+        if (!brick.alive) continue;
+        const hitBrick = ball.x + ball.radius > brick.x &&
+          ball.x - ball.radius < brick.x + brick.width &&
+          ball.y + ball.radius > brick.y &&
+          ball.y - ball.radius < brick.y + brick.height;
+
+        if (hitBrick) {
+          brick.alive = false;
+          state.score += 10 * state.level;
+          ball.dy *= -1;
+          updateHud();
+          break;
+        }
+      }
+
+      if (!state.bricks.some((brick) => brick.alive)) {
+        nextLevel();
+      }
+
+      if (ball.y - ball.radius > state.height) {
+        loseLife();
+      }
+    }
+
+    function drawBackground() {
+      ctx.clearRect(0, 0, state.width, state.height);
+      ctx.fillStyle = "#15191e";
+      ctx.fillRect(0, 0, state.width, state.height);
+
+      ctx.strokeStyle = "rgba(255,255,255,.045)";
+      ctx.lineWidth = 1;
+      const grid = 34;
+      for (let x = 0; x < state.width; x += grid) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, state.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y < state.height; y += grid) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(state.width, y);
+        ctx.stroke();
+      }
+    }
+
+    function roundRect(x, y, width, height, radius) {
+      const r = Math.min(radius, width / 2, height / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + width, y, x + width, y + height, r);
+      ctx.arcTo(x + width, y + height, x, y + height, r);
+      ctx.arcTo(x, y + height, x, y, r);
+      ctx.arcTo(x, y, x + width, y, r);
+      ctx.closePath();
+    }
+
+    function draw() {
+      drawBackground();
+
+      for (const brick of state.bricks) {
+        if (!brick.alive) continue;
+        ctx.shadowColor = "rgba(0,0,0,.3)";
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 4;
+        roundRect(brick.x, brick.y, brick.width, brick.height, 6);
+        ctx.fillStyle = brick.color;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "rgba(255,255,255,.18)";
+        ctx.fillRect(brick.x + 5, brick.y + 4, brick.width - 10, 3);
+      }
+
+      const paddle = state.paddle;
+      roundRect(paddle.x, paddle.y, paddle.width, paddle.height, 9);
+      ctx.fillStyle = "#f4f7fb";
+      ctx.fill();
+      ctx.fillStyle = "#48d7a4";
+      ctx.fillRect(paddle.x + paddle.width * .18, paddle.y + 3, paddle.width * .64, 3);
+
+      const ball = state.ball;
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffcc4d";
+      ctx.shadowColor = "rgba(255, 204, 77, .55)";
+      ctx.shadowBlur = 16;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+
+    function loop(time) {
+      if (!state.running) return;
+      const delta = Math.min(.022, (time - state.lastTime) / 1000);
+      state.lastTime = time;
+      update(delta);
+      draw();
+      if (state.running) requestAnimationFrame(loop);
+    }
+
+    function movePaddle(clientX) {
+      const rect = canvas.getBoundingClientRect();
+      const x = clientX - rect.left - state.paddle.width / 2;
+      state.paddle.x = Math.max(0, Math.min(state.width - state.paddle.width, x));
+      if (!state.running) draw();
+    }
+
+    startButton.addEventListener("click", () => {
+      if (state.paused || state.lives > 0 && state.score > 0) {
+        resumeGame();
+      } else {
+        startGame();
+      }
+    });
+
+    canvas.addEventListener("pointermove", (event) => movePaddle(event.clientX));
+    canvas.addEventListener("pointerdown", (event) => {
+      movePaddle(event.clientX);
+      if (!state.running && !state.paused) startGame();
+    });
+
+    window.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowLeft") state.keys.left = true;
+      if (event.key === "ArrowRight") state.keys.right = true;
+      if (event.code === "Space") {
+        event.preventDefault();
+        togglePause();
+      }
+    });
+
+    window.addEventListener("keyup", (event) => {
+      if (event.key === "ArrowLeft") state.keys.left = false;
+      if (event.key === "ArrowRight") state.keys.right = false;
+    });
+
+    window.addEventListener("resize", fitCanvas);
+
+    fitCanvas();
+    updateHud();
+  </script>
+</body>
+</html>
